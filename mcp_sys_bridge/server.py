@@ -129,37 +129,31 @@ def open_urls(urls: list[str]) -> list[UrlOpenResult]:
     for requested_url in urls:
         try:
             normalized_url = _normalize_http_url(requested_url)
-        except _InvalidUrl as error:
+        except _InvalidUrl as invalid:
             results.append(
                 UrlOpenResult(
                     requested_url=requested_url,
                     normalized_url=None,
                     opened=False,
-                    error=str(error),
+                    error=str(invalid),
                 )
             )
             continue
 
         try:
             opened = bool(webbrowser.open(normalized_url))
+            error = None if opened else "The default browser did not accept the URL."
         except Exception:
             logger.exception("The default browser failed to open %r", normalized_url)
-            results.append(
-                UrlOpenResult(
-                    requested_url=requested_url,
-                    normalized_url=normalized_url,
-                    opened=False,
-                    error="The default browser could not open the URL.",
-                )
-            )
-            continue
+            opened = False
+            error = "The default browser could not open the URL."
 
         results.append(
             UrlOpenResult(
                 requested_url=requested_url,
                 normalized_url=normalized_url,
                 opened=opened,
-                error=None if opened else "The default browser did not accept the URL.",
+                error=error,
             )
         )
     return results
@@ -181,10 +175,6 @@ def copy_to_clipboard(text: str) -> str:
         logger.exception("Could not copy text to the system clipboard")
         raise ToolError("Could not copy text to the system clipboard.") from error
     return "Text copied to clipboard successfully."
-
-
-def _send_system_notification(**notification_params: str | int) -> None:
-    notification.notify(**notification_params)
 
 
 @mcp.tool(
@@ -211,7 +201,7 @@ def send_notification(
         notification_params["app_name"] = app_name
 
     try:
-        _send_system_notification(**notification_params)
+        notification.notify(**notification_params)
     except Exception as error:
         logger.exception("Could not send the system notification %r", title)
         raise ToolError("Could not send the system notification.") from error

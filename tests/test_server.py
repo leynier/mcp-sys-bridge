@@ -129,9 +129,8 @@ def test_copy_to_clipboard_raises_tool_error(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_send_notification_success(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        server, "_send_system_notification", lambda **kwargs: calls.append(kwargs)
-    )
+    fake_notification = SimpleNamespace(notify=lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(server, "notification", fake_notification)
 
     result = server.send_notification(
         "Build complete", "Everything passed", app_name="CI", timeout=4
@@ -148,21 +147,11 @@ def test_send_notification_success(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result == "Notification sent successfully: 'Build complete'"
 
 
-def test_system_notification_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[dict[str, str | int]] = []
-    fake_notification = SimpleNamespace(notify=lambda **kwargs: calls.append(kwargs))
-    monkeypatch.setattr(server, "notification", fake_notification)
-
-    server._send_system_notification(title="Title", message="Message", timeout=3)
-
-    assert calls == [{"title": "Title", "message": "Message", "timeout": 3}]
-
-
 def test_send_notification_raises_tool_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail_to_notify(**_kwargs: Any) -> None:
         raise RuntimeError("provider details")
 
-    monkeypatch.setattr(server, "_send_system_notification", fail_to_notify)
+    monkeypatch.setattr(server, "notification", SimpleNamespace(notify=fail_to_notify))
 
     with pytest.raises(ToolError, match="Could not send the system notification"):
         server.send_notification("Title", "Message")
